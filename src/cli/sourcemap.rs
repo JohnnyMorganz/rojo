@@ -234,10 +234,19 @@ fn write_sourcemap(
 ) -> anyhow::Result<()> {
     let tree = session.tree();
 
+    let base_dir = if let Some(output_path) = output {
+        path::absolute(output_path)?
+            .parent()
+            .expect("output path has no parent directory")
+            .to_path_buf()
+    } else {
+        std::env::current_dir()?
+    };
+
     let root_node = recurse_create_node(
         &tree,
         tree.get_root_id(),
-        session.root_dir(),
+        &base_dir,
         filter,
         use_absolute_paths,
     );
@@ -265,8 +274,6 @@ mod test {
 
     #[test]
     fn maps_relative_paths() {
-        let sourcemap_dir = tempfile::tempdir().unwrap();
-        let sourcemap_output = sourcemap_dir.path().join("sourcemap.json");
         let project_path = fs_err::canonicalize(
             Path::new(env!("CARGO_MANIFEST_DIR"))
                 .join("test-projects")
@@ -274,6 +281,9 @@ mod test {
                 .join("project"),
         )
         .unwrap();
+        // Output into the project directory so paths are relative to the same
+        // base as the project files, keeping the snapshot deterministic.
+        let sourcemap_output = project_path.join("sourcemap.json");
         let sourcemap_command = SourcemapCommand {
             project: project_path,
             output: Some(sourcemap_output.clone()),
@@ -284,6 +294,7 @@ mod test {
         assert!(sourcemap_command.run().is_ok());
 
         let raw_sourcemap_contents = fs_err::read_to_string(sourcemap_output.as_path()).unwrap();
+        let _ = fs_err::remove_file(&sourcemap_output);
         let sourcemap_contents =
             serde_json::from_str::<SourcemapNode>(&raw_sourcemap_contents).unwrap();
         insta::assert_json_snapshot!(sourcemap_contents);

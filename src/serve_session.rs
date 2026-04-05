@@ -207,10 +207,6 @@ impl ServeSession {
         self.root_project.serve_address
     }
 
-    pub fn root_dir(&self) -> &Path {
-        self.root_project.folder_location()
-    }
-
     pub fn root_project(&self) -> &Project {
         &self.root_project
     }
